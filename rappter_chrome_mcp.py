@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from bridge import BridgeError, Chrome  # noqa: E402
+from bridge import BridgeError, Chrome, local_files  # noqa: E402
 
 
 TOOLS = [
@@ -118,6 +118,20 @@ TOOLS = [
         },
     },
     {
+        "name": "file_upload",
+        "description": "Attach local files to a page's file box, without a file dialog.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "tabId": {"type": "integer"},
+                "files": {"type": "array", "items": {"type": "string"}},
+                "selector": {"type": "string"},
+                "index": {"type": "integer"},
+            },
+            "required": ["tabId", "files"],
+        },
+    },
+    {
         "name": "browser_batch",
         "description": "Execute browser actions in order in one round trip.",
         "inputSchema": {
@@ -201,6 +215,16 @@ def batch_step(name, args):
         else:
             raise BridgeError(f"unsupported computer action in batch: {action}")
         return {"cmd": action, "args": command_args}
+    if name == "file_upload":
+        return {
+            "cmd": "attach",
+            "args": {
+                "tabId": args["tabId"],
+                "files": local_files(args.get("files")),
+                "selector": args.get("selector", "input[type=file]"),
+                "index": args.get("index", 0),
+            },
+        }
     if name == "list_connected_browsers":
         return {"cmd": "ping", "args": {}}
     if name == "browser_batch":
@@ -257,7 +281,10 @@ class Server:
                     )
                 translated_batch.append(batch_step(tool_name, tool_input))
 
+        upload = batch_step(name, args) if name == "file_upload" else None
         chrome = self.connection()
+        if upload:
+            return chrome.call(upload["cmd"], **upload["args"])
 
         if name == "tabs_context_mcp":
             tabs = chrome.tabs()

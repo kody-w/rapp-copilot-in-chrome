@@ -56,6 +56,9 @@ The installer copies a portable runtime and extension to `~/.rappter-chrome`, ge
 machine-local token, registers `rappter-chrome-local` in Copilot's MCP config, and opens the
 extensions page.
 
+Installing it for another program, such as OpenRappter? Add `--no-copilot`: Copilot's MCP config and skills
+stay as they are.
+
 1. Open `edge://extensions/` or `chrome://extensions/`, then enable
    **Developer mode**.
 2. Choose **Load unpacked** and select `~/.rappter-chrome/extension`.
@@ -80,11 +83,13 @@ Each browser profile receives a persistent instance ID, visible in the popup and
 multi-profile machines; every other profile is rejected instead of racing whichever connects
 first.
 
-### The 11 local tools
+### The 12 local tools
 
 `tabs_context_mcp`, `tabs_create_mcp`, `tabs_close_mcp`, `navigate`, `get_page_text`,
-`read_page`, `form_input`, `computer`, `javascript_tool`, `browser_batch`, and
+`read_page`, `form_input`, `computer`, `javascript_tool`, `file_upload`, `browser_batch`, and
 `list_connected_browsers`.
+
+`file_upload` puts local files into a page's file box without a file dialog.
 
 They preserve the core names from the compatibility bridge, so existing browser prompts need
 little or no adaptation. Ordinary click/type/read operations use declared functions through
@@ -223,7 +228,7 @@ template; active services are detected and restarted during upgrades.
 ```bash
 cd ~/.rappter-chrome/runtime
 python3 test_bridge.py           # 19 protocol/security/profile checks
-python3 test_mcp.py              # JSON-RPC recovery, 11 tools, batch translations
+python3 test_mcp.py              # JSON-RPC recovery, 12 tools, batch translations
 python3 test_gvoice.py           # cold start and stale-thread refusal
 python3 test_voice_assistant.py  # crash, injection, identity assertions
 python3 test_voice_twin.py       # RAPP/1 identity, frames, hatch, replay
@@ -416,7 +421,7 @@ install-local.sh                  vendorless installer
 install_local.py                  portable local installer
 extension/                        vendorless MV3 extension
 bridge.py                         zero-dependency localhost WebSocket transport
-rappter_chrome_mcp.py             11-tool stdio MCP server
+rappter_chrome_mcp.py             12-tool stdio MCP server
 gvoice.py                         account-locked Google Voice browser driver
 voice_assistant.py                exactly-once Google Voice transport loop
 voice_twin.py                     durable curated Brainstem twin runtime

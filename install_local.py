@@ -438,14 +438,16 @@ def install(args):
         raise RuntimeError(
             f"refusing to overwrite {MCP_CONFIG}: mcpServers is not an object"
         )
-    if not args.keep_legacy:
+    copilot = not getattr(args, "no_copilot", False)
+    if copilot and not args.keep_legacy:
         servers.pop("rapp-copilot-in-chrome", None)
-    servers["rappter-chrome-local"] = {
-        "type": "local",
-        "command": str(Path(sys.executable).resolve()),
-        "args": [str(RUNTIME / "rappter_chrome_mcp.py")],
-        "tools": ["*"],
-    }
+    if copilot:
+        servers["rappter-chrome-local"] = {
+            "type": "local",
+            "command": str(Path(sys.executable).resolve()),
+            "args": [str(RUNTIME / "rappter_chrome_mcp.py")],
+            "tools": ["*"],
+        }
 
     runtime_stage = stage_dir(RUNTIME)
     extension_stage = stage_dir(EXTENSION)
@@ -545,6 +547,8 @@ def install(args):
             (extension_stage, EXTENSION),
             (skill_stage, SKILL_DIR),
         ):
+            if destination == SKILL_DIR and not copilot:
+                continue
             backup = (
                 destination.parent
                 / f".{destination.name}.backup-{os.getpid()}-{secrets.token_hex(4)}"
@@ -560,9 +564,10 @@ def install(args):
             write_json_atomic(JOURNAL, journal)
             swaps.append(swap_dir(stage, destination, backup))
             stages.remove(stage)
-        os.replace(config_temp, MCP_CONFIG)
-        fsync_directory(MCP_CONFIG.parent)
-        config_temp = None
+        if copilot:
+            os.replace(config_temp, MCP_CONFIG)
+            fsync_directory(MCP_CONFIG.parent)
+            config_temp = None
         journal["phase"] = "published"
         write_json_atomic(JOURNAL, journal)
 
@@ -588,7 +593,7 @@ def install(args):
         if understudy_was_loaded:
             restart_understudy_service()
 
-        if not args.keep_legacy:
+        if copilot and not args.keep_legacy:
             LEGACY_LAUNCHER.unlink(missing_ok=True)
             shutil.rmtree(LEGACY_SKILL, ignore_errors=True)
         journal["phase"] = "committed"
@@ -653,15 +658,16 @@ def install(args):
     print("Installed vendorless Rappter browser bridge")
     print(f"  extension: {EXTENSION}")
     print(f"  runtime:   {RUNTIME}")
-    print(f"  MCP:       {MCP_CONFIG} -> rappter-chrome-local")
-    print(f"  skill:     {SKILL_DIR}")
+    if copilot:
+        print(f"  MCP:       {MCP_CONFIG} -> rappter-chrome-local")
+        print(f"  skill:     {SKILL_DIR}")
     print(f"  token:     {shared_token}")
     print(
         f"  extension: reloaded {len(reloaded_extensions)} profile(s)"
         if reloaded_extensions
         else "  extension: load/reload the unpacked extension once"
     )
-    if not args.keep_legacy:
+    if copilot and not args.keep_legacy:
         print("  legacy:    Anthropic launcher/config removed")
     print()
     print(f"Open {extensions_url}")
@@ -685,6 +691,11 @@ def main():
         help="keep the Anthropic-backed MCP entry alongside the local bridge",
     )
     parser.add_argument("--no-open", action="store_true")
+    parser.add_argument(
+        "--no-copilot",
+        action="store_true",
+        help="for another program's use: leave Copilot's MCP config and skills alone",
+    )
     args = parser.parse_args()
     with install_lock():
         recover_interrupted_install()

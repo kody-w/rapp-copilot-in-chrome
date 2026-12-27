@@ -291,3 +291,22 @@ assert recovered.returncode == 0, recovered.stderr
 for target in preswap_targets:
     assert (target / "old-marker").read_text() == "old"
 print("pre-swap SIGKILL recovery passed")
+
+# --no-copilot serves another program: the runtime goes in, Copilot's own files stay byte for byte.
+other_home = pathlib.Path(tempfile.mkdtemp(prefix="rappter-install-other-"))
+other_config = other_home / ".copilot" / "mcp-config.json"
+other_config.parent.mkdir()
+other_config.write_text('{"mcpServers":{"rapp-copilot-in-chrome":{"command":"x"}}}')
+before = other_config.read_bytes()
+other = subprocess.run(
+    [sys.executable, str(root / "install_local.py"), "--no-open", "--no-copilot"],
+    capture_output=True,
+    text=True,
+    env={**os.environ, "HOME": str(other_home)},
+)
+assert other.returncode == 0, other.stderr
+assert other_config.read_bytes() == before
+assert not (other_home / ".copilot" / "skills" / "rappter-chrome-local").exists()
+assert (other_home / ".rappter-chrome" / "runtime" / "rappter_chrome_mcp.py").is_file()
+assert (other_home / ".rappter-chrome" / "extension" / "pairing.json").is_file()
+print("--no-copilot leaves Copilot alone")

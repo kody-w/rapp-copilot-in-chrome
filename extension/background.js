@@ -298,6 +298,38 @@ async function evalJs(tabId, code, awaitPromise) {
   }
 }
 
+// A page may not put a file into its own <input type=file>, and neither may a content script. The debugger may,
+// and it opens no dialog. Shadow roots are searched because upload boxes are often inside a web component.
+async function attachFiles(tabId, selector, index, files) {
+  const target = { tabId };
+  await chrome.debugger.attach(target, "1.3");
+  try {
+    const found = await chrome.debugger.sendCommand(target, "Runtime.evaluate", {
+      expression: `((selector, index) => {
+        const all = [];
+        const walk = (root) => {
+          all.push(...root.querySelectorAll(selector));
+          root.querySelectorAll("*").forEach((el) => el.shadowRoot && walk(el.shadowRoot));
+        };
+        walk(document);
+        const inputs = all.filter((el) => el.matches("input[type=file]"));
+        const el = inputs[index];
+        if (!el) throw new Error("no file box for " + selector + " [" + index + "] (" + inputs.length + " matched)");
+        return el;
+      })(${JSON.stringify(selector || "input[type=file]")}, ${Number(index) || 0})`,
+    });
+    if (found.exceptionDetails) {
+      throw new Error(found.exceptionDetails.exception?.description || "file box not found");
+    }
+    await chrome.debugger.sendCommand(target, "DOM.setFileInputFiles", {
+      files, objectId: found.result.objectId,
+    });
+    return { attached: files.length };
+  } finally {
+    try { await chrome.debugger.detach(target); } catch { /* already gone */ }
+  }
+}
+
 function waitForLoad(tabId, timeoutMs) {
   return new Promise((resolve, reject) => {
     let settled = false;
@@ -398,6 +430,9 @@ async function dispatch(cmd, a) {
 
     case "eval":
       return await evalJs(a.tabId, a.code, a.awaitPromise);
+
+    case "attach":
+      return await attachFiles(a.tabId, a.selector, a.index, a.files);
 
     case "screenshot": {
       const t = await chrome.tabs.get(a.tabId);
