@@ -63,13 +63,27 @@ assert batch_step(
     },
 }
 
+here = str(Path(__file__).resolve())
+assert batch_step("file_upload", {"tabId": 7, "files": [here]}) == {
+    "cmd": "attach",
+    "args": {"tabId": 7, "files": [here], "selector": "input[type=file]", "index": 0},
+}
+for bad in ([], "clip.mp4", ["/no/such/clip.mp4"]):
+    try:
+        server.call("file_upload", {"tabId": 7, "files": bad})
+        raise AssertionError(f"{bad!r} should be refused")
+    except AssertionError:
+        raise
+    except Exception as exc:
+        assert "files must be" in str(exc) or "no such file" in str(exc)
+assert server.chrome is None
+
 process = subprocess.Popen(
     [sys.executable, str(root / "rappter_chrome_mcp.py")],
     stdin=subprocess.PIPE,
     stdout=subprocess.PIPE,
     text=True,
 )
-
 
 def rpc(message):
     process.stdin.write(json.dumps(message) + "\n")

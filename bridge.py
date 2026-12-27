@@ -420,6 +420,9 @@ class Chrome:
         return self.call("click", tabId=tab, selector=selector, index=index)
     def type(self, tab, selector, text, submit=False):
         return self.call("type", tabId=tab, selector=selector, text=text, submit=submit)
+    def attach(self, tab, files, selector="input[type=file]", index=0):
+        """Put local files into a page's file box, with no file dialog."""
+        return self.call("attach", tabId=tab, files=local_files(files), selector=selector, index=index)
     def waitfor(self, tab, selector, timeout=15000):
         return self.call("waitfor", tabId=tab, selector=selector, timeout=timeout)
     def eval(self, tab, code, await_promise=True):
@@ -440,6 +443,17 @@ class Chrome:
                 self.navigate(hit["tabId"], url)
                 return hit["tabId"]
         return self.create(url=url)["tabId"]
+
+
+def local_files(files):
+    """Absolute paths of files that are there; the browser would otherwise attach an empty one without a word."""
+    if not isinstance(files, list) or not files or not all(isinstance(f, str) and f for f in files):
+        raise BridgeError("files must be a list of paths")
+    paths = [Path(f).expanduser().resolve() for f in files]
+    for path in paths:
+        if not path.is_file():
+            raise BridgeError(f"no such file: {path}")
+    return [str(path) for path in paths]
 
 
 def main():
